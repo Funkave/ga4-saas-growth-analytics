@@ -1,55 +1,72 @@
-# Event dictionary (v0.1 proposal)
+# Event dictionary
 
-## Scope
+## Source and evidence
 
-A fictional web-based productivity workspace with multilingual content. This is a new illustrative taxonomy, not an export or mapping of any employer's instrumentation. The input is a deliberately small subset of GA4's daily BigQuery event export schema. All demo values are synthetic.
+Source: `ga4dataform-demo-public.analytics_770000002.events_*` ([provider documentation](https://ga4dataform.com/public-ga4-dataset/)). This is synthetic software ecommerce website data, not a production SaaS application export.
 
-## Events
+The event inventory covers November 1–30, 2026, using daily table suffixes. All 18 events below were observed on all 30 days. Counts are raw event counts and distinct non-null `user_pseudo_id` values per event, respectively. They are overlapping populations, not a sequential funnel.
 
-| Event | GA4 type | Trigger | Required demo parameters |
-| --- | --- | --- | --- |
-| first_visit | Automatically collected | First observed website visit | None |
-| session_start | Automatically collected | Session starts | ga_session_id |
-| page_view | Automatically collected | Page loads or eligible history change | page_location (fictional URLs) |
-| user_engagement | Automatically collected | GA4 engagement signal | None |
-| sign_up | Recommended | Account creation succeeds | method (optional in GA4; required in demo) |
-| login | Recommended | Successful sign-in | method (optional in GA4; required in demo) |
-| tutorial_complete | Recommended | User finishes onboarding tutorial | None |
-| begin_checkout | Recommended | User starts checkout | currency, value, items (use GA4 ecommerce item structure) |
-| purchase | Recommended | Successful web payment | transaction_id, currency, value, items (use GA4 ecommerce item structure) |
-| workspace_item_created | Illustrative custom | Item successfully created | content_language (nullable if not applicable) |
-| feature_used | Illustrative custom | Successful meaningful feature use | feature_name, content_language (nullable if not applicable) |
-| workspace_item_exported | Illustrative custom | Item successfully exported | content_language (nullable if not applicable) |
+## Observed events
 
-The demo is web-only and does not model mobile in-app purchases, browser-extension installs, refunds or recurring billing. Automatically collected events are simulated only for test data, not manually re-instrumented in a real property.
+| Event | Analytical category | Events | Identified users |
+| --- | --- | ---: | ---: |
+| first_visit | Acquisition | 46,558 | 41,015 |
+| session_start | Visit activity | 152,170 | 71,056 |
+| page_view | Visit activity | 278,323 | 71,801 |
+| user_engagement | Visit activity | 79,041 | 47,693 |
+| scroll | Interaction | 61,748 | 35,532 |
+| click | Interaction | 3,295 | 2,803 |
+| view_item_list | Product discovery | 61,216 | 36,819 |
+| view_item | Product discovery | 80,509 | 43,669 |
+| select_item | Product discovery | 23,287 | 17,488 |
+| view_search_results | Product discovery | 14,233 | 11,383 |
+| add_to_cart | Commercial intent | 26,414 | 19,520 |
+| view_cart | Commercial intent | 16,271 | 12,578 |
+| begin_checkout | Checkout | 9,299 | 7,492 |
+| add_shipping_info | Checkout | 9,299 | 7,492 |
+| add_payment_info | Checkout | 9,299 | 7,492 |
+| trial_start | Trial conversion (custom) | 5,492 | 4,548 |
+| purchase | Purchase conversion | 6,786 | 5,658 |
+| newsletter_signup | Lead conversion (custom) | 2,707 | 2,355 |
 
-## Parameters and example values
+These analytical categories are project definitions, not official GA4 channel or event groupings. Trial starts are not equivalent to account registration, and newsletter signups are not paid conversions.
 
-| Parameter | Type | Example | Notes |
-| --- | --- | --- | --- |
-| ga_session_id | INT64 | 1704067200 | Scoped to a pseudonymous user; not globally unique |
-| method | STRING | email, google | GA4 recommended parameter |
-| feature_name | STRING | organise, translate, summarise | Illustrative, extensible feature vocabulary |
-| content_language | STRING | en, fr, de, es | Lowercase language code; distinct from device language |
-| transaction_id | STRING | demo-txn-0001 | Unique synthetic transaction identifier |
-| currency | STRING | EUR | ISO 4217; demo uses EUR only |
-| value | Numeric | 12.00 | Transaction amount; not recurring revenue |
-| items | REPEATED RECORD | synthetic plan item | GA4 ecommerce item array, not an event_params key |
+## Relevant parameters
 
-Extract known scalar parameters from the repeated event_params array without increasing the event row count. Accept unknown events and unknown feature values for inspection; do not silently relabel them. Missing required values or duplicate parameter keys should be flagged in data quality checks. No email addresses, real document text, real IDs or company-specific tracking names.
+A second November inventory inspected nested `event_params` for `trial_start`, `purchase`, `view_item`, `begin_checkout` and `newsletter_signup`.
 
-## Analytical definitions
+| Parameter | Observed type | Use / finding |
+| --- | --- | --- |
+| transaction_id | STRING | 6,786 occurrences and 6,786 distinct strings on purchases; validate uniqueness across the full analysis window |
+| value | INT64 | 91 distinct values on purchase events; use only purchase values for revenue; support other numeric slots if present |
+| currency | STRING | USD observed on purchase, view_item and begin_checkout |
+| page_location | STRING | Ten distinct URLs on trial_start and view_item; product-page preference proxy |
+| page_title | STRING | Ten distinct titles on trial_start and view_item; examples include plans, add-ons and services |
+| ga_session_id | INT64 | Missing on some inspected events; not a globally unique identifier |
+| ga_session_number | INT64 | Available on inspected event types but not every purchase |
+| engagement_time_msec | INT64 | Available on inspected event types; optional engagement measure |
+| session_engaged | STRING | Observed 0/1 values |
 
-- Acquisition population: distinct non-null user_pseudo_id values whose recorded first-touch date is within the cohort range and whose first-touch record is observable in the selected input. These are pseudonymous browser/device identities, not guaranteed unique people.
-- Qualifying product activity: workspace_item_created, feature_used, workspace_item_exported. Page views, sessions, sign-ups, logins, tutorials and purchases are separately measured but do not alone count as meaningful product retention.
-- Activation: at least one qualifying product activity within the first seven days (days 0–6).
-- Feature adoption: distinct users with a feature_used event, broken down by feature and optional content language; report observation window explicitly.
-- Conversion: first observed sign-up and first valid paid purchase within 30 days (days 0–29) after first touch. Report separately. Purchase counts use unique nonblank transaction IDs. Do not equate purchases to subscriptions or MRR.
-- Retention: distinct cohort users with qualifying product activity in an elapsed seven-day bucket divided by the full eligible acquisition cohort. See architecture.md for time and censoring rules.
+Use scalar parameter extraction without multiplying raw event rows. Missing or duplicate keys should be checked. Product-page URLs and titles are context, not proof of actual plan adoption or usage. The nested `items` array has not been inventoried and item-level revenue or subscription analysis is outside the first implementation.
 
-## Official references
+## Analytical use
 
+- Acquisition: derive first touch from `user_first_touch_timestamp` rather than counting first_visit events.
+- Website retention: observed return activity in an elapsed week; count distinct identifiable users with a page_view or session_start. Week 0 is initial-week website activity, not product activation. Keep a separate optional count of users with commercial or discovery activity.
+- Behaviour: count observed discovery, cart, checkout, trial, purchase and newsletter events; derive retrospective flags such as ever_viewed_item, ever_started_trial and ever_purchased within a defined window.
+- Commercial outcomes: report trial starters, purchasers, validated transaction counts and purchase value separately. Do not equate transactions with subscriptions or recurring revenue.
+- Language: retain device language as a segmentation attribute; no content-language or in-product feature-use data is established.
+
+## Data quality considerations
+
+- The three checkout-stage events have identical event and user totals. This may reflect generator logic; counts alone cannot establish event sequences or abandonment.
+- first_visit events exceed distinct identified users. Repeated events, null identifiers or both may explain this; check before drawing conclusions.
+- Some purchases have missing session/page parameters. Do not require these fields to identify purchases.
+- No explicit trial duration or subscription status was found in the inspected event parameters.
+- The event and parameter inventories are exploratory query results supplied by the project author, not independent validation of the full dataset.
+
+## References
+
+- [Public dataset documentation](https://ga4dataform.com/public-ga4-dataset/)
 - [GA4 BigQuery export schema](https://support.google.com/analytics/answer/7029846)
-- [Automatically collected events](https://support.google.com/analytics/answer/9234069)
-- [Recommended events](https://developers.google.com/analytics/devguides/collection/ga4/reference/events)
-- [Custom and recommended event setup](https://developers.google.com/analytics/devguides/collection/ga4/events)
+- [GA4 recommended events](https://developers.google.com/analytics/devguides/collection/ga4/reference/events)
