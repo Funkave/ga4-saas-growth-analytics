@@ -4,13 +4,13 @@
 -- Source: synthetic software ecommerce GA4 data; US processing location.
 -- Run the entire query in BigQuery Studio. No destination table is needed.
 -- When changing dates, also update the literal daily table suffix range.
--- Confirm daily export coverage manually before interpreting zero activity.
+-- Run tests/validation.sql to check daily export coverage before interpreting zero activity.
 
 WITH
   settings AS (
     SELECT
       DATE '2026-09-01' AS cohort_start,
-      DATE '2026-09-30' AS cohort_end,
+      DATE '2026-10-31' AS cohort_end,
       DATE '2026-11-30' AS observation_end,
       8 AS horizon_weeks
   ),
@@ -53,7 +53,7 @@ WITH
   ),
 
   -- Select one observed acquisition-day record per identity before joining
-  -- subsequent events. The full requested follow-up must fit the cutoff.
+  -- subsequent events. Retain recent cohorts; mask incomplete weeks below.
   cohort AS (
     SELECT
       user_pseudo_id, first_touch_timestamp, first_touch_date,
@@ -92,7 +92,6 @@ WITH
       AND first_touch_date BETWEEN s.cohort_start AND s.cohort_end
       AND activity_date = first_touch_date
       AND event_timestamp >= first_touch_timestamp
-      AND DATE_DIFF(s.observation_end, first_touch_date, DAY) >= 7 * s.horizon_weeks - 1
     QUALIFY ROW_NUMBER() OVER (
       PARTITION BY user_pseudo_id
       ORDER BY event_timestamp, IF(event_name = 'first_visit', 0, 1),
@@ -141,16 +140,20 @@ WITH
     WHERE e.event_timestamp >= c.first_touch_timestamp
       AND DATE_DIFF(e.activity_date, c.first_touch_date, DAY)
           BETWEEN 0 AND 7 * s.horizon_weeks - 1
-  )
+  ),
 
--- Retain every acquired user in every requested week. The left join produces
--- zero activity for users who did not return, rather than dropping them.
+-- Retain every acquired user in every requested week. Mark a week mature
+-- only when all users in the segment have had the full seven days.
+  weekly_metrics AS (
 SELECT
   c.cohort_week,
   FORMAT_DATE('%G-%V', c.cohort_week) AS cohort_year_week,
   week_index AS elapsed_week,
   c.first_user_channel, c.country, c.os, c.browser, c.device_language,
   COUNT(DISTINCT c.user_pseudo_id) AS acquired_users,
+  DATE_ADD(MAX(c.first_touch_date), INTERVAL (7 * week_index + 6) DAY) AS week_complete_date,
+  MAX(s.observation_end) AS observation_end_date,
+  DATE_DIFF(MAX(s.observation_end), MAX(c.first_touch_date), DAY) >= 7 * week_index + 6 AS is_mature,
   COUNT(DISTINCT a.user_pseudo_id) AS users_with_any_event,
   COUNT(DISTINCT IF(a.event_name IN ('page_view', 'session_start'), c.user_pseudo_id, NULL))
     AS website_active_users,
@@ -197,5 +200,42 @@ LEFT JOIN activity AS a
   ON a.user_pseudo_id = c.user_pseudo_id AND a.elapsed_week = week_index
 GROUP BY c.cohort_week, cohort_year_week, week_index,
   c.first_user_channel, c.country, c.os, c.browser, c.device_language
-ORDER BY c.cohort_week, week_index, c.first_user_channel, c.country,
-  c.os, c.browser, c.device_language;
+  )
+
+-- An immature week is unknown, not zero. Keep the denominator and maturity metadata.
+SELECT * REPLACE (
+  IF(is_mature, users_with_any_event, NULL) AS users_with_any_event,
+  IF(is_mature, website_active_users, NULL) AS website_active_users,
+  IF(is_mature, retention_rate, NULL) AS retention_rate,
+  IF(is_mature, product_viewers, NULL) AS product_viewers,
+  IF(is_mature, cart_users, NULL) AS cart_users,
+  IF(is_mature, checkout_users, NULL) AS checkout_users,
+  IF(is_mature, trial_starters, NULL) AS trial_starters,
+  IF(is_mature, newsletter_signups, NULL) AS newsletter_signups,
+  IF(is_mature, observed_purchasers, NULL) AS observed_purchasers,
+  IF(is_mature, total_events, NULL) AS total_events,
+  IF(is_mature, first_visit_events, NULL) AS first_visit_events,
+  IF(is_mature, session_start_events, NULL) AS session_start_events,
+  IF(is_mature, page_view_events, NULL) AS page_view_events,
+  IF(is_mature, user_engagement_events, NULL) AS user_engagement_events,
+  IF(is_mature, scroll_events, NULL) AS scroll_events,
+  IF(is_mature, click_events, NULL) AS click_events,
+  IF(is_mature, view_item_list_events, NULL) AS view_item_list_events,
+  IF(is_mature, view_item_events, NULL) AS view_item_events,
+  IF(is_mature, select_item_events, NULL) AS select_item_events,
+  IF(is_mature, view_search_results_events, NULL) AS view_search_results_events,
+  IF(is_mature, add_to_cart_events, NULL) AS add_to_cart_events,
+  IF(is_mature, view_cart_events, NULL) AS view_cart_events,
+  IF(is_mature, begin_checkout_events, NULL) AS begin_checkout_events,
+  IF(is_mature, add_shipping_info_events, NULL) AS add_shipping_info_events,
+  IF(is_mature, add_payment_info_events, NULL) AS add_payment_info_events,
+  IF(is_mature, trial_start_events, NULL) AS trial_start_events,
+  IF(is_mature, newsletter_signup_events, NULL) AS newsletter_signup_events,
+  IF(is_mature, purchase_events, NULL) AS purchase_events,
+  IF(is_mature, raw_purchase_event_value_usd, NULL) AS raw_purchase_event_value_usd,
+  IF(is_mature, valid_transactions, NULL) AS valid_transactions,
+  IF(is_mature, invalid_purchase_events, NULL) AS invalid_purchase_events,
+  IF(is_mature, purchase_value_usd, NULL) AS purchase_value_usd
+)
+FROM weekly_metrics
+ORDER BY cohort_week, elapsed_week, first_user_channel, country, os, browser, device_language;
