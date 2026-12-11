@@ -1,4 +1,4 @@
--- GA4 SaaS Growth Analytics | Baseline weekly cohort analysis
+-- GA4 SaaS Growth Analytics | Weekly cohort analysis
 -- Analytical approach: Luca Cavenago's professional cohort analysis methodology.
 -- This new public-data implementation was written with ChatGPT assistance.
 -- Source: synthetic software ecommerce GA4 data; US processing location.
@@ -33,6 +33,12 @@ WITH
       LOWER(TRIM(COALESCE(traffic_source.medium, ''))) AS medium,
       LOWER(TRIM(COALESCE(traffic_source.name, ''))) AS campaign,
       IF(event_name = 'purchase',
+        (SELECT MAX(NULLIF(TRIM(p.value.string_value), ''))
+         FROM UNNEST(event_params) AS p WHERE p.key = 'transaction_id'), NULL) AS transaction_id,
+      IF(event_name = 'purchase',
+        (SELECT COUNTIF(p.key IN ('transaction_id', 'currency', 'value'))
+         FROM UNNEST(event_params) AS p), NULL) AS purchase_key_count,
+      IF(event_name = 'purchase',
         (SELECT MAX(UPPER(p.value.string_value))
          FROM UNNEST(event_params) AS p WHERE p.key = 'currency'), NULL) AS currency,
       IF(event_name = 'purchase',
@@ -44,7 +50,6 @@ WITH
     CROSS JOIN settings AS s
     WHERE _TABLE_SUFFIX BETWEEN '20260831' AND '20261201'
       AND DATE(TIMESTAMP_MICROS(event_timestamp)) BETWEEN s.cohort_start AND s.observation_end
-      AND NULLIF(TRIM(user_pseudo_id), '') IS NOT NULL
   ),
 
   -- Select one observed acquisition-day record per identity before joining
@@ -82,7 +87,8 @@ WITH
       END AS first_user_channel
     FROM events
     CROSS JOIN settings AS s
-    WHERE first_touch_timestamp > 0
+    WHERE NULLIF(TRIM(user_pseudo_id), '') IS NOT NULL
+      AND first_touch_timestamp > 0
       AND first_touch_date BETWEEN s.cohort_start AND s.cohort_end
       AND activity_date = first_touch_date
       AND event_timestamp >= first_touch_timestamp
@@ -94,13 +100,42 @@ WITH
     ) = 1
   ),
 
+  -- Validate and deduplicate purchases across the selected input, not only
+  -- eligible cohort users. Reject ambiguous ownership, currency or amount.
+  -- Keep raw events for behavioural counts; credit revenue only once.
+  purchase_rows AS (
+    SELECT *,
+      transaction_id IS NOT NULL
+      AND COUNTIF(
+        NULLIF(TRIM(user_pseudo_id), '') IS NULL
+        OR COALESCE(purchase_key_count, 0) != 3
+        OR COALESCE(currency, '') != 'USD'
+        OR purchase_value IS NULL OR purchase_value < 0
+      ) OVER txn = 0
+      AND COUNT(DISTINCT user_pseudo_id) OVER txn = 1
+      AND COUNT(DISTINCT purchase_value) OVER txn = 1
+        AS valid_purchase_record,
+      ROW_NUMBER() OVER (PARTITION BY transaction_id ORDER BY event_timestamp, user_pseudo_id) = 1
+        AS first_transaction_record
+    FROM events
+    WHERE event_name = 'purchase'
+    WINDOW txn AS (PARTITION BY transaction_id)
+  ),
+  measured_events AS (
+    SELECT *, FALSE AS valid_purchase_record, FALSE AS first_transaction_record
+    FROM events WHERE event_name != 'purchase' OR event_name IS NULL
+    UNION ALL
+    SELECT * FROM purchase_rows
+  ),
+
   -- Calculate elapsed seven-day periods relative to each user's first touch.
   activity AS (
     SELECT
       e.user_pseudo_id,
       DIV(DATE_DIFF(e.activity_date, c.first_touch_date, DAY), 7) AS elapsed_week,
-      e.event_name, e.currency, e.purchase_value
-    FROM events AS e
+      e.event_name, e.currency, e.purchase_value,
+      e.valid_purchase_record, e.first_transaction_record
+    FROM measured_events AS e
     JOIN cohort AS c USING (user_pseudo_id)
     CROSS JOIN settings AS s
     WHERE e.event_timestamp >= c.first_touch_timestamp
@@ -150,7 +185,11 @@ SELECT
   COUNTIF(a.event_name = 'purchase') AS purchase_events,
   -- Raw USD purchase event value; NOT deduplicated transaction revenue.
   SUM(IF(a.event_name = 'purchase' AND a.currency = 'USD',
-         COALESCE(a.purchase_value, NUMERIC '0'), NUMERIC '0')) AS raw_purchase_event_value_usd
+         COALESCE(a.purchase_value, NUMERIC '0'), NUMERIC '0')) AS raw_purchase_event_value_usd,
+  COUNTIF(a.valid_purchase_record AND a.first_transaction_record) AS valid_transactions,
+  COUNTIF(a.event_name = 'purchase' AND NOT a.valid_purchase_record) AS invalid_purchase_events,
+  SUM(IF(a.valid_purchase_record AND a.first_transaction_record,
+         a.purchase_value, NUMERIC '0')) AS purchase_value_usd
 FROM cohort AS c
 CROSS JOIN settings AS s
 CROSS JOIN UNNEST(GENERATE_ARRAY(0, s.horizon_weeks - 1)) AS week_index
