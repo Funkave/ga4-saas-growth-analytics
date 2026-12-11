@@ -18,7 +18,7 @@ exploration/returning_user_behaviour.sql
 tests/validation.sql
 ```
 
-Only documentation is delivered in this pull request. The SQL files, exploration query files and tests are planned.
+The weekly cohort script and output-validation SQL are implemented. The user behaviour script and exploration query files remain planned. See [validation results](validation_results.md) for the executed baseline and outstanding checks.
 
 ## Common source and cohort logic
 
@@ -31,6 +31,8 @@ Use `ga4dataform-demo-public.analytics_770000002.events_*`. Restrict daily table
 - Use scalar extraction for needed nested parameters; never multiply the event count through repeated joins. Distinguish device language from content language.
 
 ## Script 1: weekly_cohort_analysis.sql
+
+Current implementation: the compact baseline plus selected AI-assisted transaction and maturity improvements. The main query uses deterministic acquisition-day selection; first-touch conflict diagnostics are still planned. Source coverage is checked separately in tests/validation.sql, so calendar maturity in the main query is conditional on complete export coverage.
 
 The central cohort query. CTEs: source and settings, eligible cohort, event extraction, user-week activity, cohort/week aggregation and final reporting output.
 
@@ -70,4 +72,4 @@ Planned tests:
 
 ## Execution
 
-Run each principal script independently in BigQuery after setting dates and the query location to US for the selected public dataset. If saving results, use a user-owned destination dataset in the same location. An EU counterpart, if chosen later, needs its own validation. Keep employer identifiers and code, credentials and non-public data out of Git history. SQL implementation and execution validation will be delivered in subsequent changes.
+Run each principal script independently in BigQuery after setting dates and the query location to US for the selected public dataset. If saving results, use a user-owned destination dataset in the same location. An EU counterpart, if chosen later, needs its own validation. Keep employer identifiers and code, credentials and non-public data out of Git history. The baseline was executed and checked using exported results. The incremental implementation must be rerun and checked before it is treated as validated.
