@@ -113,7 +113,7 @@ WITH
 SELECT
   c.cohort_week,
   FORMAT_DATE('%G-%V', c.cohort_week) AS cohort_year_week,
-  elapsed_week,
+  week_index AS elapsed_week,
   c.first_user_channel, c.country, c.os, c.browser, c.device_language,
   COUNT(DISTINCT c.user_pseudo_id) AS acquired_users,
   COUNT(DISTINCT a.user_pseudo_id) AS users_with_any_event,
@@ -153,10 +153,10 @@ SELECT
          COALESCE(a.purchase_value, NUMERIC '0'), NUMERIC '0')) AS raw_purchase_event_value_usd
 FROM cohort AS c
 CROSS JOIN settings AS s
-CROSS JOIN UNNEST(GENERATE_ARRAY(0, s.horizon_weeks - 1)) AS elapsed_week
+CROSS JOIN UNNEST(GENERATE_ARRAY(0, s.horizon_weeks - 1)) AS week_index
 LEFT JOIN activity AS a
-  ON a.user_pseudo_id = c.user_pseudo_id AND a.elapsed_week = elapsed_week
-GROUP BY c.cohort_week, cohort_year_week, elapsed_week,
+  ON a.user_pseudo_id = c.user_pseudo_id AND a.elapsed_week = week_index
+GROUP BY c.cohort_week, cohort_year_week, week_index,
   c.first_user_channel, c.country, c.os, c.browser, c.device_language
-ORDER BY c.cohort_week, elapsed_week, c.first_user_channel, c.country,
+ORDER BY c.cohort_week, week_index, c.first_user_channel, c.country,
   c.os, c.browser, c.device_language;
