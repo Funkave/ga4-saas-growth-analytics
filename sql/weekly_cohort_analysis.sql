@@ -1,0 +1,162 @@
+-- GA4 SaaS Growth Analytics | Baseline weekly cohort analysis
+-- Analytical approach: Luca Cavenago's professional cohort analysis methodology.
+-- This new public-data implementation was written with ChatGPT assistance.
+-- Source: synthetic software ecommerce GA4 data; US processing location.
+-- Run the entire query in BigQuery Studio. No destination table is needed.
+-- When changing dates, also update the literal daily table suffix range.
+-- Confirm daily export coverage manually before interpreting zero activity.
+
+WITH
+  settings AS (
+    SELECT
+      DATE '2026-09-01' AS cohort_start,
+      DATE '2026-09-30' AS cohort_end,
+      DATE '2026-11-30' AS observation_end,
+      8 AS horizon_weeks
+  ),
+
+  -- Read the events and retain the acquisition and device dimensions.
+  -- One input row remains one event; scalar subqueries extract purchase parameters.
+  events AS (
+    SELECT
+      user_pseudo_id,
+      event_timestamp,
+      DATE(TIMESTAMP_MICROS(event_timestamp)) AS activity_date,
+      user_first_touch_timestamp AS first_touch_timestamp,
+      DATE(TIMESTAMP_MICROS(user_first_touch_timestamp)) AS first_touch_date,
+      event_name,
+      COALESCE(NULLIF(geo.country, ''), 'Unknown') AS country,
+      COALESCE(NULLIF(device.operating_system, ''), 'Unknown') AS os,
+      COALESCE(NULLIF(device.web_info.browser, ''), 'Unknown') AS browser,
+      COALESCE(NULLIF(LOWER(LEFT(device.language, 2)), ''), 'Unknown') AS device_language,
+      LOWER(TRIM(COALESCE(traffic_source.source, ''))) AS source,
+      LOWER(TRIM(COALESCE(traffic_source.medium, ''))) AS medium,
+      LOWER(TRIM(COALESCE(traffic_source.name, ''))) AS campaign,
+      IF(event_name = 'purchase',
+        (SELECT MAX(UPPER(p.value.string_value))
+         FROM UNNEST(event_params) AS p WHERE p.key = 'currency'), NULL) AS currency,
+      IF(event_name = 'purchase',
+        (SELECT MAX(COALESCE(SAFE_CAST(p.value.int_value AS NUMERIC),
+                            SAFE_CAST(p.value.double_value AS NUMERIC),
+                            SAFE_CAST(p.value.float_value AS NUMERIC)))
+         FROM UNNEST(event_params) AS p WHERE p.key = 'value'), NULL) AS purchase_value
+    FROM `ga4dataform-demo-public.analytics_770000002.events_*`
+    CROSS JOIN settings AS s
+    WHERE _TABLE_SUFFIX BETWEEN '20260831' AND '20261201'
+      AND DATE(TIMESTAMP_MICROS(event_timestamp)) BETWEEN s.cohort_start AND s.observation_end
+      AND NULLIF(TRIM(user_pseudo_id), '') IS NOT NULL
+  ),
+
+  -- Select one observed acquisition-day record per identity before joining
+  -- subsequent events. The full requested follow-up must fit the cutoff.
+  cohort AS (
+    SELECT
+      user_pseudo_id, first_touch_timestamp, first_touch_date,
+      DATE_TRUNC(first_touch_date, ISOWEEK) AS cohort_week,
+      country, os, browser, device_language,
+      CASE
+        WHEN source IN ('(direct)', 'direct') AND medium IN ('(none)', 'none', '(not set)', '')
+          THEN 'Direct'
+        WHEN REGEXP_CONTAINS(campaign, r'cross[-_ ]?network|performance[-_ ]?max|(^|[^a-z])pmax([^a-z]|$)')
+          OR medium = 'cross-network' THEN 'Cross-network'
+        WHEN medium IN ('paid_search', 'paid search', 'paid-search')
+          OR (REGEXP_CONTAINS(source, r'(^|[./_-])(google|bing|yahoo|baidu|duckduckgo|ecosia|yandex|search)([./_-]|$)')
+              AND REGEXP_CONTAINS(medium, r'^(cpc|ppc|cpm|cpv|cpa|display|retargeting|paid([_ -].*)?)$'))
+          THEN 'Paid Search'
+        WHEN medium IN ('paid_social', 'paid social', 'paid-social')
+          OR (REGEXP_CONTAINS(source, r'(^|[./_-])(facebook|fb|instagram|linkedin|pinterest|tiktok|twitter|x|reddit|youtube|meta)([./_-]|$)')
+              AND REGEXP_CONTAINS(medium, r'^(cpc|ppc|cpm|cpv|cpa|display|retargeting|paid([_ -].*)?)$'))
+          THEN 'Paid Social'
+        WHEN REGEXP_CONTAINS(medium, r'^(cpc|ppc|cpm|cpv|cpa|display|retargeting|paid([_ -].*)?)$')
+          THEN 'Other Paid'
+        WHEN medium IN ('social', 'social-network', 'social-media', 'organic_social', 'organic social', 'organic-social')
+          OR (medium = 'organic' AND REGEXP_CONTAINS(source, r'(^|[./_-])(facebook|fb|instagram|linkedin|pinterest|tiktok|twitter|x|reddit|youtube|meta)([./_-]|$)'))
+          THEN 'Organic Social'
+        WHEN medium IN ('organic', 'organic_search', 'organic search', 'organic-search')
+          THEN 'Organic Search'
+        WHEN medium = 'email' THEN 'Email'
+        WHEN medium = 'referral' THEN 'Referral'
+        WHEN source IN ('', '(not set)', '(none)') AND medium IN ('', '(not set)', '(none)')
+          THEN 'Unknown'
+        ELSE 'Other'
+      END AS first_user_channel
+    FROM events
+    CROSS JOIN settings AS s
+    WHERE first_touch_timestamp > 0
+      AND first_touch_date BETWEEN s.cohort_start AND s.cohort_end
+      AND activity_date = first_touch_date
+      AND event_timestamp >= first_touch_timestamp
+      AND DATE_DIFF(s.observation_end, first_touch_date, DAY) >= 7 * s.horizon_weeks - 1
+    QUALIFY ROW_NUMBER() OVER (
+      PARTITION BY user_pseudo_id
+      ORDER BY event_timestamp, IF(event_name = 'first_visit', 0, 1),
+        first_touch_timestamp, country, os, browser, device_language, source, medium, campaign, event_name
+    ) = 1
+  ),
+
+  -- Calculate elapsed seven-day periods relative to each user's first touch.
+  activity AS (
+    SELECT
+      e.user_pseudo_id,
+      DIV(DATE_DIFF(e.activity_date, c.first_touch_date, DAY), 7) AS elapsed_week,
+      e.event_name, e.currency, e.purchase_value
+    FROM events AS e
+    JOIN cohort AS c USING (user_pseudo_id)
+    CROSS JOIN settings AS s
+    WHERE e.event_timestamp >= c.first_touch_timestamp
+      AND DATE_DIFF(e.activity_date, c.first_touch_date, DAY)
+          BETWEEN 0 AND 7 * s.horizon_weeks - 1
+  )
+
+-- Retain every acquired user in every requested week. The left join produces
+-- zero activity for users who did not return, rather than dropping them.
+SELECT
+  c.cohort_week,
+  FORMAT_DATE('%G-%V', c.cohort_week) AS cohort_year_week,
+  week_index AS elapsed_week,
+  c.first_user_channel, c.country, c.os, c.browser, c.device_language,
+  COUNT(DISTINCT c.user_pseudo_id) AS acquired_users,
+  COUNT(DISTINCT a.user_pseudo_id) AS users_with_any_event,
+  COUNT(DISTINCT IF(a.event_name IN ('page_view', 'session_start'), c.user_pseudo_id, NULL))
+    AS website_active_users,
+  SAFE_DIVIDE(
+    COUNT(DISTINCT IF(a.event_name IN ('page_view', 'session_start'), c.user_pseudo_id, NULL)),
+    COUNT(DISTINCT c.user_pseudo_id)
+  ) AS retention_rate,
+  COUNT(DISTINCT IF(a.event_name = 'view_item', c.user_pseudo_id, NULL)) AS product_viewers,
+  COUNT(DISTINCT IF(a.event_name = 'add_to_cart', c.user_pseudo_id, NULL)) AS cart_users,
+  COUNT(DISTINCT IF(a.event_name = 'begin_checkout', c.user_pseudo_id, NULL)) AS checkout_users,
+  COUNT(DISTINCT IF(a.event_name = 'trial_start', c.user_pseudo_id, NULL)) AS trial_starters,
+  COUNT(DISTINCT IF(a.event_name = 'newsletter_signup', c.user_pseudo_id, NULL)) AS newsletter_signups,
+  COUNT(DISTINCT IF(a.event_name = 'purchase', c.user_pseudo_id, NULL)) AS observed_purchasers,
+  COUNT(a.event_name) AS total_events,
+  COUNTIF(a.event_name = 'first_visit') AS first_visit_events,
+  COUNTIF(a.event_name = 'session_start') AS session_start_events,
+  COUNTIF(a.event_name = 'page_view') AS page_view_events,
+  COUNTIF(a.event_name = 'user_engagement') AS user_engagement_events,
+  COUNTIF(a.event_name = 'scroll') AS scroll_events,
+  COUNTIF(a.event_name = 'click') AS click_events,
+  COUNTIF(a.event_name = 'view_item_list') AS view_item_list_events,
+  COUNTIF(a.event_name = 'view_item') AS view_item_events,
+  COUNTIF(a.event_name = 'select_item') AS select_item_events,
+  COUNTIF(a.event_name = 'view_search_results') AS view_search_results_events,
+  COUNTIF(a.event_name = 'add_to_cart') AS add_to_cart_events,
+  COUNTIF(a.event_name = 'view_cart') AS view_cart_events,
+  COUNTIF(a.event_name = 'begin_checkout') AS begin_checkout_events,
+  COUNTIF(a.event_name = 'add_shipping_info') AS add_shipping_info_events,
+  COUNTIF(a.event_name = 'add_payment_info') AS add_payment_info_events,
+  COUNTIF(a.event_name = 'trial_start') AS trial_start_events,
+  COUNTIF(a.event_name = 'newsletter_signup') AS newsletter_signup_events,
+  COUNTIF(a.event_name = 'purchase') AS purchase_events,
+  -- Raw USD purchase event value; NOT deduplicated transaction revenue.
+  SUM(IF(a.event_name = 'purchase' AND a.currency = 'USD',
+         COALESCE(a.purchase_value, NUMERIC '0'), NUMERIC '0')) AS raw_purchase_event_value_usd
+FROM cohort AS c
+CROSS JOIN settings AS s
+CROSS JOIN UNNEST(GENERATE_ARRAY(0, s.horizon_weeks - 1)) AS week_index
+LEFT JOIN activity AS a
+  ON a.user_pseudo_id = c.user_pseudo_id AND a.elapsed_week = week_index
+GROUP BY c.cohort_week, cohort_year_week, week_index,
+  c.first_user_channel, c.country, c.os, c.browser, c.device_language
+ORDER BY c.cohort_week, week_index, c.first_user_channel, c.country,
+  c.os, c.browser, c.device_language;
