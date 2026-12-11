@@ -22,14 +22,25 @@ This is externally generated synthetic event-level data for a software ecommerce
 
 The project measures website engagement and commercial behaviour, not actual in-product usage, subscription retention, churn or MRR. Pseudonymous GA4 user identities are not necessarily unique people.
 
-## Planned SQL scripts
+## SQL scripts
 
 | Script | Purpose |
 | --- | --- |
-| `sql/weekly_cohort_analysis.sql` | Acquisition cohort, elapsed-week retention, event counts and commercial metrics by stable first-touch dimensions |
+| [`sql/weekly_cohort_analysis.sql`](sql/weekly_cohort_analysis.sql) | Acquisition cohort, elapsed-week retention, event counts and commercial metrics by stable first-touch dimensions |
 | `sql/user_behaviour_analysis.sql` | User-level behaviour, observed event totals, retrospective behavioural flags and conversions over a fixed observation window |
 
 Both scripts will use native GoogleSQL, with CTEs for readability and explicit date settings for reproducibility. Supporting exploration queries and validation checks will document the underlying data and test the results.
+
+## Run the weekly cohort query
+
+1. Open [BigQuery Studio](https://console.cloud.google.com/bigquery) in your own Google Cloud project.
+2. Copy the full contents of [weekly_cohort_analysis.sql](sql/weekly_cohort_analysis.sql) into a new query. Select US as the processing location; use no destination table for the first run.
+3. Review the query's estimated bytes processed before executing.
+4. The example uses September–October 2026 acquisition cohorts, an observation cutoff of November 30, 2026 and eight elapsed weeks (0–7). To change dates, edit both the settings CTE and the literal _TABLE_SUFFIX range, including the boundary days.
+5. Check missing_export_days and is_mature. The coverage check is conservative: if any daily table in the requested scan range is absent, all metrics remain NULL until coverage is resolved. Table presence does not establish row-level completeness.
+6. Review mature cohort rows first. Retention is a fraction between 0 and 1. For a channel/cohort rollup at a single elapsed week, divide summed website_active_users by summed acquired_users over mature segments only. Never sum retention rates or cohort sizes across elapsed weeks.
+
+Raw purchase events and observed purchasers are distinct from validated transactions and paid purchasers. Purchase revenue is USD only; duplicate or inconsistent transaction records are handled conservatively within the selected input window. Missing identifiers and inconsistent first-touch records are excluded from the cohort, with separate exclusion-count diagnostics planned for validation.
 
 ## Documentation
 
@@ -42,4 +53,4 @@ This is a new personal implementation based on public data and general analytica
 
 ## Project status
 
-Under development. Initial dataset exploration has been performed; the two main SQL scripts and validation are planned, not yet implemented.
+Under development. The weekly cohort query has been implemented and is awaiting BigQuery execution and validation. The user behaviour query and supporting exploration/validation files are planned.
