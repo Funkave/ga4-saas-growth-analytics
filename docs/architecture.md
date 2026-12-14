@@ -2,7 +2,7 @@
 
 ## Scope
 
-Two principal GoogleSQL scripts, following the general analytical approach of my professional cohort and behaviour analysis work. Use the existing public software ecommerce GA4 dataset, not a new simulated SaaS application or a universal analytics framework. No external framework or orchestration is required.
+The current release contains one principal GoogleSQL script, following the general analytical approach of my professional cohort analysis work. A separate behaviour analysis script (V2) is deferred. Use the existing public software ecommerce GA4 dataset, not a new simulated SaaS application or a universal analytics framework. No external framework or orchestration is required.
 
 ## Repository layout (planned)
 
@@ -18,7 +18,7 @@ exploration/returning_user_behaviour.sql
 tests/validation.sql
 ```
 
-The weekly cohort script and output-validation SQL are implemented. The user behaviour script and exploration query files remain planned. See [validation results](validation_results.md) for the executed baseline and outstanding checks.
+The weekly cohort script and output-validation SQL are implemented and the final V1 output passed the combined BigQuery validation. The layout above includes deferred possibilities, not release requirements. See [validation results](validation_results.md) for evidence and outstanding checks.
 
 ## Common source and cohort logic
 
@@ -42,7 +42,7 @@ The central cohort query. CTEs: source and settings, eligible cohort, event extr
 - Build a cohort/week grid, retaining users without qualifying activity in the denominator. A cohort segment is mature when its latest first-touch date plus (7 * week_index + 6) days is on or before the observation cutoff and source coverage is complete. Mature weeks without activity are zero; incomplete weeks have NULL metrics and a maturity indicator. Week 0 represents initial-week activity.
 - Retention = website-active users / eligible acquired users. This is elapsed-week website retention, not subscription or in-product retention. Weekly distinct user counts cannot be summed to infer total unique users across weeks.
 
-## Script 2: user_behaviour_analysis.sql
+## Deferred script 2: user_behaviour_analysis.sql
 
 A complementary user-level behavioural query. CTEs: source and settings, eligible cohort, event extraction, user aggregation and final reporting output.
 
@@ -72,4 +72,4 @@ Planned tests:
 
 ## Execution
 
-Run each principal script independently in BigQuery after setting dates and the query location to US for the selected public dataset. If saving results, use a user-owned destination dataset in the same location. An EU counterpart, if chosen later, needs its own validation. Keep employer identifiers and code, credentials and non-public data out of Git history. The baseline was executed and checked using exported results. The incremental implementation must be rerun and checked before it is treated as validated.
+Run each principal script independently in BigQuery after setting dates and the query location to US for the selected public dataset. If saving results, use a user-owned destination dataset in the same location. An EU counterpart, if chosen later, needs its own validation. Keep employer identifiers and code, credentials and non-public data out of Git history. The baseline was executed and checked using exported results. The incremental implementation passed the combined BigQuery output and source-table presence checks on December 14, 2026; see [validation results](validation_results.md) for scope and limitations.
