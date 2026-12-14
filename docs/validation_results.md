@@ -38,7 +38,7 @@ Four fully represented baseline cohorts (September 1–27 acquisition dates, ISO
 
 Weighted retention divides summed website-active users by summed acquired users within each elapsed week. The dataset is synthetic; these figures are not real SaaS customer outcomes.
 
-## Final V1 validation (December 14, 2026)
+## Final V1 validation — US (December 14, 2026)
 
 The author executed a standalone BigQuery query combining the PR #5 cohort implementation (commit `6979ddc`) with source-table coverage and output integrity checks. The returned CSV contains one row and covers the complete query result, rather than a truncated export of detailed rows.
 
@@ -73,6 +73,12 @@ Settings: September 1–October 31, 2026 acquisitions; November 30, 2026 observa
 The checks confirm that recent cohort weeks are masked, mature zero website activity is distinguishable from missing follow-up, and the reported metrics satisfy the tested integrity conditions. Transaction totals and purchase value include mature rows only. These results describe synthetic website data, not a real company's performance.
 
 To reproduce the core checks, use [tests/validation.sql](../tests/validation.sql) with the full output of [weekly_cohort_analysis.sql](../sql/weekly_cohort_analysis.sql), or embed the main query in the results CTE. The standalone run additionally checked all masked activity metrics and nonnegative/non-null mature count metrics.
+
+## EU migration validation (December 14, 2026)
+
+The author reran the standalone validation against `ga4dataform-demo-public.analytics_770000003` in EU. The EU script differs from the US script only in the two dataset references and header comments. The two one-row CSV summaries were compared directly: all 20 fields match, including the blank missing_dates field. Both returned PASS with zero failure counters and the same informational totals shown above.
+
+The default source is now EU; historical baseline and US results are retained unchanged. Processing region does not change the currency of the synthetic purchases (USD). Matching aggregate validation summaries do not establish row-level identity of the two sources.
 
 ## Validation boundaries
 

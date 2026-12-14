@@ -22,7 +22,7 @@ The weekly cohort script and output-validation SQL are implemented and the final
 
 ## Common source and cohort logic
 
-Use `ga4dataform-demo-public.analytics_770000002.events_*`. Restrict daily table suffixes to an explicit date range; exclude intraday tables. Set cohort start/end, observation cutoff and observation horizon explicitly. Use fixed dates in the documented example so results can be reproduced. The maximum usable horizon depends on actual table coverage, including complete observation and any missing days.
+Use `ga4dataform-demo-public.analytics_770000003.events_*` (EU). Restrict daily table suffixes to an explicit date range; exclude intraday tables. Set cohort start/end, observation cutoff and observation horizon explicitly. Use fixed dates in the documented example so results can be reproduced. The maximum usable horizon depends on actual table coverage, including complete observation and any missing days.
 
 - Build the eligible cohort before filtering to engagement events. One row per non-null `user_pseudo_id` with a valid first-touch timestamp in the cohort range and observable first-touch day in the source; flag inconsistent timestamps and exclusions.
 - Assign ISO acquisition week (Monday start), first-user channel, country, OS, browser and device language from a single deterministic earliest observed acquisition record per user. Do not group the raw events by changing device or geography before joining them back to users. Preserve unknown dimensions.
@@ -59,7 +59,7 @@ Extract purchase transaction_id, currency and numeric value. Deduplicate valid n
 
 ## Exploration evidence and validation
 
-The November 2026 event inventory identified 18 events, including trial_start and purchase. A separate returning-activity exploration on this source returned 129,248 user identities with eight weeks of observation, of which 78,920 were active in at least two distinct weeks (61.06%). This used all events and is not the final retention definition. Reproduce the query and record its actual date bounds before using those figures as benchmark outputs.
+The November 2026 event inventory identified 18 events, including trial_start and purchase. A separate returning-activity exploration on the historical US counterpart (`analytics_770000002`) returned 129,248 user identities with eight weeks of observation, of which 78,920 were active in at least two distinct weeks (61.06%). This used all events and is not the final retention definition. Reproduce the query and record its actual date bounds before using those figures as benchmark outputs.
 
 Planned tests:
 
@@ -72,4 +72,4 @@ Planned tests:
 
 ## Execution
 
-Run each principal script independently in BigQuery after setting dates and the query location to US for the selected public dataset. If saving results, use a user-owned destination dataset in the same location. An EU counterpart, if chosen later, needs its own validation. Keep employer identifiers and code, credentials and non-public data out of Git history. The baseline was executed and checked using exported results. The incremental implementation passed the combined BigQuery output and source-table presence checks on December 14, 2026; see [validation results](validation_results.md) for scope and limitations.
+Run each principal script independently in BigQuery after setting dates and the query location to EU for the selected public dataset. If saving results, use a user-owned destination dataset in the same location. The earlier US source was validated separately; the EU validation produced an identical aggregate summary. Currency remains USD. Keep employer identifiers and code, credentials and non-public data out of Git history. The baseline was executed and checked using exported results. The incremental implementation passed the combined BigQuery output and source-table presence checks on December 14, 2026; see [validation results](validation_results.md) for scope and limitations.

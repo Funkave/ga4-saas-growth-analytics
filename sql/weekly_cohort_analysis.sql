@@ -1,7 +1,7 @@
 -- GA4 SaaS Growth Analytics | Weekly cohort analysis
 -- Analytical approach: Luca Cavenago's professional cohort analysis methodology.
 -- This new public-data implementation was written with ChatGPT assistance.
--- Source: synthetic software ecommerce GA4 data; US processing location.
+-- Source: synthetic software ecommerce GA4 data; EU processing location.
 -- Run the entire query in BigQuery Studio. No destination table is needed.
 -- When changing dates, also update the literal daily table suffix range.
 -- Run tests/validation.sql to check daily export coverage before interpreting zero activity.
@@ -46,7 +46,7 @@ WITH
                             SAFE_CAST(p.value.double_value AS NUMERIC),
                             SAFE_CAST(p.value.float_value AS NUMERIC)))
          FROM UNNEST(event_params) AS p WHERE p.key = 'value'), NULL) AS purchase_value
-    FROM `ga4dataform-demo-public.analytics_770000002.events_*`
+    FROM `ga4dataform-demo-public.analytics_770000003.events_*`
     CROSS JOIN settings AS s
     WHERE _TABLE_SUFFIX BETWEEN '20260831' AND '20261201'
       AND DATE(TIMESTAMP_MICROS(event_timestamp)) BETWEEN s.cohort_start AND s.observation_end

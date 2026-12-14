@@ -15,10 +15,10 @@ The project adapts my professional weekly acquisition cohort methodology to a pu
 The source is the [Superform Labs / GA4Dataform public GA4 dataset](https://ga4dataform.com/public-ga4-dataset/):
 
 ```text
-ga4dataform-demo-public.analytics_770000002.events_*
+ga4dataform-demo-public.analytics_770000003.events_*
 ```
 
-This is externally generated synthetic event-level data for a software ecommerce website, using the GA4 BigQuery export schema. The selected dataset is the US version; query and destination dataset locations must match. See the provider for access terms and dataset availability.
+This is externally generated synthetic event-level data for a software ecommerce website, using the GA4 BigQuery export schema. The selected dataset is the EU version; query and destination dataset locations must match. See the provider for access terms and dataset availability. The US counterpart (analytics_770000002) was used during development; the final validation summary matched exactly in both regions. Purchase amounts remain in USD regardless of processing region.
 
 The project measures website engagement and commercial behaviour, not actual in-product usage, subscription retention, churn or MRR. Pseudonymous GA4 user identities are not necessarily unique people.
 
@@ -32,7 +32,7 @@ The query uses native GoogleSQL, with CTEs for readability and explicit date set
 
 ## Run the weekly cohort query
 
-Copy the complete weekly cohort SQL file into BigQuery Studio and run it using GoogleSQL in the US processing location. Check estimated bytes processed before execution. No destination table is required.
+Copy the complete weekly cohort SQL file into BigQuery Studio and run it using GoogleSQL in the EU processing location. Check estimated bytes processed before execution. No destination table is required.
 
 The default example covers September–October 2026 acquisitions, observed through November 30, 2026, with eight elapsed weeks (0–7). Update the settings CTE, literal daily-table suffix range and test dates if changing dates. Run the coverage check in [tests/validation.sql](tests/validation.sql) before interpreting results; the main query assumes complete daily export coverage.
 
@@ -61,4 +61,4 @@ This is a new personal implementation based on public data and general analytica
 
 ## Project status
 
-V1 implementation and output validation are complete. On December 14, 2026, the author ran the combined BigQuery validation: 91,912 result rows, 71,714 acquired pseudonymous identities, and zero failures across the tested checks. Source table presence and internal consistency were verified; independent raw-source reconciliation and targeted edge-case tests remain outside this release.
+V1 implementation and output validation are complete. On December 14, 2026, the author ran the combined BigQuery validation separately in US and EU, with identical summaries: 91,912 result rows, 71,714 acquired pseudonymous identities, and zero failures across the tested checks. Source table presence and internal consistency were verified; independent raw-source reconciliation and targeted edge-case tests remain outside this release.

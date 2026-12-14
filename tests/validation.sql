@@ -1,10 +1,10 @@
--- Run the two checks independently in BigQuery Studio (US).
+-- Run the two checks independently in BigQuery Studio (EU).
 -- 1. Daily source coverage: expect zero missing days. Update dates with the main query.
 WITH expected AS (
   SELECT day FROM UNNEST(GENERATE_DATE_ARRAY(DATE '2026-08-31', DATE '2026-12-01')) AS day
 ), available AS (
   SELECT SAFE.PARSE_DATE('%Y%m%d', SUBSTR(table_name, 8)) AS day
-  FROM `ga4dataform-demo-public.analytics_770000002.INFORMATION_SCHEMA.TABLES`
+  FROM `ga4dataform-demo-public.analytics_770000003.INFORMATION_SCHEMA.TABLES`
   WHERE REGEXP_CONTAINS(table_name, r'^events_[0-9]{8}$')
     AND table_type = 'BASE TABLE'
 )
@@ -12,13 +12,13 @@ SELECT COUNTIF(a.day IS NULL) AS missing_export_days,
        ARRAY_AGG(IF(a.day IS NULL, e.day, NULL) IGNORE NULLS ORDER BY e.day) AS missing_dates
 FROM expected AS e LEFT JOIN available AS a USING (day);
 
--- 2. Output integrity: save the full weekly query result to a US dataset
+-- 2. Output integrity: save the full weekly query result to an EU dataset
 -- and substitute your own project/dataset/table below. Alternatively replace
 -- the results CTE with the complete weekly query (without its final semicolon).
 -- Expect zero failures; expect immature_rows > 0 with the default October cutoff.
 -- These checks are internal consistency checks, not independent source reconciliation.
 WITH results AS (
-  SELECT * FROM `YOUR_PROJECT.YOUR_US_DATASET.weekly_cohort_results`
+  SELECT * FROM `YOUR_PROJECT.YOUR_EU_DATASET.weekly_cohort_results`
 ), segments AS (
   SELECT cohort_week, first_user_channel, country, os, browser, device_language,
     COUNT(*) AS rows_per_segment, COUNT(DISTINCT elapsed_week) AS distinct_weeks,

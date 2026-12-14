@@ -2,9 +2,9 @@
 
 ## Source and evidence
 
-Source: `ga4dataform-demo-public.analytics_770000002.events_*` ([provider documentation](https://ga4dataform.com/public-ga4-dataset/)). This is synthetic software ecommerce website data, not a production SaaS application export.
+Default source: `ga4dataform-demo-public.analytics_770000003.events_*` (EU). Historical exploration source: `ga4dataform-demo-public.analytics_770000002.events_*` (US) ([provider documentation](https://ga4dataform.com/public-ga4-dataset/)). This is synthetic software ecommerce website data, not a production SaaS application export.
 
-The event inventory covers November 1–30, 2026, using daily table suffixes. All 18 events below were observed on all 30 days. Counts are raw event counts and distinct non-null `user_pseudo_id` values per event, respectively. They are overlapping populations, not a sequential funnel.
+The following historical US event and parameter inventories are preserved as development evidence; the final EU and US cohort validation summaries matched, but the complete inventories were not independently rerun in EU. The event inventory covers November 1–30, 2026, using daily table suffixes. All 18 events below were observed on all 30 days. Counts are raw event counts and distinct non-null `user_pseudo_id` values per event, respectively. They are overlapping populations, not a sequential funnel.
 
 ## Observed events
 
