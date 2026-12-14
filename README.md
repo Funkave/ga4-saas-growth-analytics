@@ -2,7 +2,7 @@
 
 A BigQuery SQL portfolio project demonstrating analytical methods developed during my professional experience in SaaS growth and product analytics.
 
-The project adapts two complementary analytical methods from my professional experience to a public dataset: weekly acquisition cohorts and user behaviour over time. It transforms raw GA4 events into reporting-ready data for evaluating acquisition quality, returning visitor behaviour and commercial conversion.
+The project adapts my professional weekly acquisition cohort methodology to a public dataset. It transforms raw GA4 events into reporting-ready data for evaluating acquisition quality, returning visitor behaviour and commercial conversion.
 
 ## Business objectives
 
@@ -27,9 +27,8 @@ The project measures website engagement and commercial behaviour, not actual in-
 | Script | Purpose |
 | --- | --- |
 | [`sql/weekly_cohort_analysis.sql`](sql/weekly_cohort_analysis.sql) | Acquisition cohorts, elapsed-week website retention, event counts and commercial metrics by stable first-touch dimensions |
-| `sql/user_behaviour_analysis.sql` | User-level behaviour, observed event totals, retrospective behavioural flags and conversions over a fixed observation window |
 
-Both scripts will use native GoogleSQL, with CTEs for readability and explicit date settings for reproducibility. Supporting exploration queries and validation checks will document the underlying data and test the results.
+The query uses native GoogleSQL, with CTEs for readability and explicit date settings for reproducibility. Supporting validation checks document the tested output conditions.
 
 ## Run the weekly cohort query
 
@@ -47,13 +46,13 @@ The business questions, original analytical approach and professional experience
 
 The baseline intentionally keeps the query compact. A more extensive AI-assisted implementation was developed earlier in [PR #3](https://github.com/Funkave/ga4-saas-growth-analytics/pull/3). Selected improvements are now introduced in separate commits: transaction deduplication, maturity-aware reporting and reproducible validation. First-touch consistency diagnostics and full source reconciliation remain future work. The Git history records the actual order of development, rather than suggesting the baseline predates AI assistance.
 
-The [architecture document](docs/architecture.md) describes the target methodology, including enhancements not yet implemented in the current query. The user behaviour script is planned separately.
+The [architecture document](docs/architecture.md) describes the target methodology, including enhancements not yet implemented in the current query. A separate user behaviour query (V2) is deferred and is not required for this portfolio release.
 
 ## Documentation
 
 - [Event dictionary](docs/event_dictionary.md): observed events, relevant parameters and limitations.
 - [SQL architecture and methodology](docs/architecture.md): metric definitions, scope and validation plan.
-- [Baseline validation results](docs/validation_results.md): observed export checks and limitations.
+- [Validation results](docs/validation_results.md): baseline evidence, final BigQuery PASS result and limitations.
 - [Validation SQL](tests/validation.sql): reusable source coverage and output integrity checks.
 
 ## Data and privacy
@@ -62,4 +61,4 @@ This is a new personal implementation based on public data and general analytica
 
 ## Project status
 
-The baseline weekly cohort query was executed in BigQuery by the author, and its exported results were checked. The selected incremental enhancements are implemented with AI assistance, but require a new BigQuery run and validation. The user behaviour query and supporting exploration files are planned.
+V1 implementation and output validation are complete. On December 14, 2026, the author ran the combined BigQuery validation: 91,912 result rows, 71,714 acquired pseudonymous identities, and zero failures across the tested checks. Source table presence and internal consistency were verified; independent raw-source reconciliation and targeted edge-case tests remain outside this release.
