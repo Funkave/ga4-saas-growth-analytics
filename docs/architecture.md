@@ -2,7 +2,7 @@
 
 ## Scope
 
-Two principal GoogleSQL scripts, following the general analytical approach of my professional cohort and behaviour analysis work. Use the existing public software ecommerce GA4 dataset, not a new simulated SaaS application or a universal analytics framework. No external framework or orchestration is required.
+The current release contains one principal GoogleSQL script, following the general analytical approach of my professional cohort analysis work. A separate behaviour analysis script (V2) is deferred. Use the existing public software ecommerce GA4 dataset, not a new simulated SaaS application or a universal analytics framework. No external framework or orchestration is required.
 
 ## Repository layout (planned)
 
@@ -18,11 +18,11 @@ exploration/returning_user_behaviour.sql
 tests/validation.sql
 ```
 
-Only documentation is delivered in this pull request. The SQL files, exploration query files and tests are planned.
+The weekly cohort script and output-validation SQL are implemented and the final V1 output passed the combined BigQuery validation. The layout above includes deferred possibilities, not release requirements. See [validation results](validation_results.md) for evidence and outstanding checks.
 
 ## Common source and cohort logic
 
-Use `ga4dataform-demo-public.analytics_770000002.events_*`. Restrict daily table suffixes to an explicit date range; exclude intraday tables. Set cohort start/end, observation cutoff and observation horizon explicitly. Use fixed dates in the documented example so results can be reproduced. The maximum usable horizon depends on actual table coverage, including complete observation and any missing days.
+Use `ga4dataform-demo-public.analytics_770000003.events_*` (EU). Restrict daily table suffixes to an explicit date range; exclude intraday tables. Set cohort start/end, observation cutoff and observation horizon explicitly. Use fixed dates in the documented example so results can be reproduced. The maximum usable horizon depends on actual table coverage, including complete observation and any missing days.
 
 - Build the eligible cohort before filtering to engagement events. One row per non-null `user_pseudo_id` with a valid first-touch timestamp in the cohort range and observable first-touch day in the source; flag inconsistent timestamps and exclusions.
 - Assign ISO acquisition week (Monday start), first-user channel, country, OS, browser and device language from a single deterministic earliest observed acquisition record per user. Do not group the raw events by changing device or geography before joining them back to users. Preserve unknown dimensions.
@@ -32,6 +32,8 @@ Use `ga4dataform-demo-public.analytics_770000002.events_*`. Restrict daily table
 
 ## Script 1: weekly_cohort_analysis.sql
 
+Current implementation: the compact baseline plus selected AI-assisted transaction and maturity improvements. The main query uses deterministic acquisition-day selection; first-touch conflict diagnostics are still planned. Source coverage is checked separately in tests/validation.sql, so calendar maturity in the main query is conditional on complete export coverage.
+
 The central cohort query. CTEs: source and settings, eligible cohort, event extraction, user-week activity, cohort/week aggregation and final reporting output.
 
 - Cohort labels use ISO acquisition weeks. Elapsed week = DIV(DATE_DIFF(activity_date, first_touch_date, DAY), 7), with nonnegative differences only. Week 0 is days 0–6, week 1 is days 7–13. A configurable 32-week horizon means weeks 0–31 (224 days); begin with eight weeks (0–7), consistent with the exploratory 56-day window.
@@ -40,7 +42,7 @@ The central cohort query. CTEs: source and settings, eligible cohort, event extr
 - Build a cohort/week grid, retaining users without qualifying activity in the denominator. A cohort segment is mature when its latest first-touch date plus (7 * week_index + 6) days is on or before the observation cutoff and source coverage is complete. Mature weeks without activity are zero; incomplete weeks have NULL metrics and a maturity indicator. Week 0 represents initial-week activity.
 - Retention = website-active users / eligible acquired users. This is elapsed-week website retention, not subscription or in-product retention. Weekly distinct user counts cannot be summed to infer total unique users across weeks.
 
-## Script 2: user_behaviour_analysis.sql
+## Deferred script 2: user_behaviour_analysis.sql
 
 A complementary user-level behavioural query. CTEs: source and settings, eligible cohort, event extraction, user aggregation and final reporting output.
 
@@ -57,7 +59,7 @@ Extract purchase transaction_id, currency and numeric value. Deduplicate valid n
 
 ## Exploration evidence and validation
 
-The November 2026 event inventory identified 18 events, including trial_start and purchase. A separate returning-activity exploration on this source returned 129,248 user identities with eight weeks of observation, of which 78,920 were active in at least two distinct weeks (61.06%). This used all events and is not the final retention definition. Reproduce the query and record its actual date bounds before using those figures as benchmark outputs.
+The November 2026 event inventory identified 18 events, including trial_start and purchase. A separate returning-activity exploration on the historical US counterpart (`analytics_770000002`) returned 129,248 user identities with eight weeks of observation, of which 78,920 were active in at least two distinct weeks (61.06%). This used all events and is not the final retention definition. Reproduce the query and record its actual date bounds before using those figures as benchmark outputs.
 
 Planned tests:
 
@@ -70,4 +72,4 @@ Planned tests:
 
 ## Execution
 
-Run each principal script independently in BigQuery after setting dates and the query location to US for the selected public dataset. If saving results, use a user-owned destination dataset in the same location. An EU counterpart, if chosen later, needs its own validation. Keep employer identifiers and code, credentials and non-public data out of Git history. SQL implementation and execution validation will be delivered in subsequent changes.
+Run each principal script independently in BigQuery after setting dates and the query location to EU for the selected public dataset. If saving results, use a user-owned destination dataset in the same location. The earlier US source was validated separately; the EU validation produced an identical aggregate summary. Currency remains USD. Keep employer identifiers and code, credentials and non-public data out of Git history. The baseline was executed and checked using exported results. The incremental implementation passed the combined BigQuery output and source-table presence checks on December 14, 2026; see [validation results](validation_results.md) for scope and limitations.
