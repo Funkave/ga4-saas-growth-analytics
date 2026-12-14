@@ -38,12 +38,44 @@ Four fully represented baseline cohorts (September 1–27 acquisition dates, ISO
 
 Weighted retention divides summed website-active users by summed acquired users within each elapsed week. The dataset is synthetic; these figures are not real SaaS customer outcomes.
 
-## Incremental version: validation pending
+## Final V1 validation (December 14, 2026)
 
-The subsequent changes add purchase deduplication, maturity-aware output and [repeatable BigQuery checks](../tests/validation.sql). The baseline evidence above does not validate these new changes.
+The author executed a standalone BigQuery query combining the PR #5 cohort implementation (commit `6979ddc`) with source-table coverage and output integrity checks. The returned CSV contains one row and covers the complete query result, rather than a truncated export of detailed rows.
 
-Run the coverage check, execute the revised main query and validate the **full** output using the second check in the validation SQL (save results in a US dataset or substitute the main query in its results CTE). Expect zero failures and both mature and immature rows under the default date settings. If any daily source table is missing, investigate before interpreting zero activity. A present table is not proof of complete events.
+Settings: September 1–October 31, 2026 acquisitions; November 30, 2026 observation cutoff; eight elapsed weeks (0–7); US processing location.
 
-Full raw-source reconciliation, independent channel classification review, first-touch inconsistency diagnostics and targeted duplicate/conflicting purchase cases remain outstanding. The output checks test internal consistency rather than independently proving every event assignment or transaction. Calendar maturity assumes complete daily coverage; the coverage check is separate from the main query.
+**Overall result: PASS.**
 
-The two implementations and these validation checks were developed with AI assistance; BigQuery execution of the baseline was performed by the author.
+| Check | Failures |
+| --- | ---: |
+| Missing daily export tables | 0 |
+| Invalid cohort/week grids | 0 |
+| Inconsistent denominators | 0 |
+| Invalid cohort rows | 0 |
+| Invalid maturity flags | 0 |
+| Invalid retention rows | 0 |
+| Unmasked immature rows | 0 |
+| Event-count reconciliation failures | 0 |
+| Invalid purchase rows | 0 |
+| Invalid count metrics | 0 |
+
+| Informational metric | Result |
+| --- | ---: |
+| Total result rows | 91,912 |
+| Mature rows | 79,776 |
+| Immature rows | 12,136 |
+| Mature rows with zero website-active users | 44,155 |
+| Acquired pseudonymous identities (week 0 denominator) | 71,714 |
+| Validated transactions in mature rows | 8,752 |
+| Invalid purchase events in mature rows | 0 |
+| Validated USD purchase value in mature rows | 3,322,518 |
+
+The checks confirm that recent cohort weeks are masked, mature zero website activity is distinguishable from missing follow-up, and the reported metrics satisfy the tested integrity conditions. Transaction totals and purchase value include mature rows only. These results describe synthetic website data, not a real company's performance.
+
+To reproduce the core checks, use [tests/validation.sql](../tests/validation.sql) with the full output of [weekly_cohort_analysis.sql](../sql/weekly_cohort_analysis.sql), or embed the main query in the results CTE. The standalone run additionally checked all masked activity metrics and nonnegative/non-null mature count metrics.
+
+## Validation boundaries
+
+PASS establishes internal consistency and the presence of all expected daily tables, not complete event coverage, independent raw-source reconciliation or proof that every acquisition assignment and purchase deduplication is correct. Targeted duplicate/conflicting purchase fixtures, first-touch consistency diagnostics and independent channel classification review are not part of this release.
+
+Both implementations and validation checks were developed with AI assistance; BigQuery execution was performed by the author. V1 is the completed portfolio scope. The proposed V2 behaviour query is deferred.
